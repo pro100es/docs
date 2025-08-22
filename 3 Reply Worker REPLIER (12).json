@@ -1,0 +1,1023 @@
+{
+  "name": "3 Reply Worker REPLIER",
+  "nodes": [
+    {
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        -2080,
+        2000
+      ],
+      "id": "ab496f22-bb25-408c-a0f0-31ca5d105936",
+      "name": "When Executed by Another Workflow"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Validate Input (robust)\n\n// helpers\nconst parseJSON = (v) => {\n  if (!v) return {};\n  if (typeof v === 'object') return v;\n  if (typeof v === 'string') {\n    try { return JSON.parse(v); } catch {}\n  }\n  return {};\n};\nconst pick = (...vals) => {\n  for (const v of vals) {\n    if (v === undefined || v === null) continue;\n    const s = String(v).trim();\n    if (s) return s;\n  }\n  return '';\n};\n\nconst input = $json || {};\nconst acc    = parseJSON(input.account_data);\nconst config = parseJSON(input.config);\n\n// derived\nconst accountId    = pick(input.account_id, acc.account_id, acc.id);\nconst apiKey       = pick(input.twitterapi_key, acc.twitterapi_key, config.twitterapi_key, config.default_twitterapi_key);\nlet   accountGroup = pick(acc.Account_group, acc.account_group, config.default_account_group, config.fallback_account_group);\nconst accountStyle = pick(acc.style, acc.account_style, config.default_style, 'Insider');\nconst pausedUntil  = pick(acc.paused_until, acc.pausedUntil);\n\n// validations\nconst errors   = [];\nconst warnings = [];\n\nif (!apiKey) errors.push('missing_api_key');\n\nlet skip = false;\nlet skipReason = '';\n\nif (pausedUntil) {\n  const ts = Date.parse(pausedUntil);\n  if (Number.isFinite(ts) && ts > Date.now()) {\n    skip = true;\n    skipReason = 'paused';\n    errors.push('account_paused');\n  }\n}\n\n// Account_group отсутствует — НЕ скипаем, а ставим фолбэк\nif (!accountGroup) {\n  const fallback = pick(config.fallback_account_group, config.default_account_group, 'General Crypto');\n  accountGroup = fallback;\n  warnings.push(`missing Account_group → fallback used: ${fallback}`);\n}\n\n// Если ключа нет — это критично, скипаем\nif (errors.includes('missing_api_key')) {\n  skip = true;\n  if (!skipReason) skipReason = 'missing_api_key';\n}\n\n// output\nreturn {\n  json: {\n    // исходные поля пусть тоже идут дальше, чтобы не терять контекст\n    ...input,\n\n    // нормализованные поля, на которые опираются downstream-ноды\n    accountId,\n    apiKey,\n    accountGroup,\n    accountStyle,\n    paused_until: pausedUntil || null,\n\n    // управление потоком\n    skip,\n    skipReason,\n\n    // для дебага\n    errors,\n    warnings,\n  }\n};\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -1856,
+        2000
+      ],
+      "id": "9f88ac4c-9a74-4d14-b9e7-676f9669aa87",
+      "name": "Validate Input"
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "https://docs.google.com/spreadsheets/d/13MkSYcTGcUfx9cGyZvByd45kFJ4aM4V7EhtKEmWz9tA/edit?gid=1577077155#gid=1577077155",
+          "mode": "url"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 1577077155,
+          "mode": "list",
+          "cachedResultName": "Description",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/13MkSYcTGcUfx9cGyZvByd45kFJ4aM4V7EhtKEmWz9tA/edit#gid=1577077155"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        -1408,
+        1808
+      ],
+      "id": "52699664-2d20-42b9-8e64-f7f0da11cbe8",
+      "name": "Load Categories & Prompts",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "XUWQBAwquz1V7ZmE",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "https://docs.google.com/spreadsheets/d/13MkSYcTGcUfx9cGyZvByd45kFJ4aM4V7EhtKEmWz9tA/edit?gid=69039567#gid=69039567",
+          "mode": "url"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 69039567,
+          "mode": "list",
+          "cachedResultName": "Accs styles ",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/13MkSYcTGcUfx9cGyZvByd45kFJ4aM4V7EhtKEmWz9tA/edit#gid=69039567"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        -1408,
+        2000
+      ],
+      "id": "b63d997f-a295-41b8-8469-d41099e2b938",
+      "name": "Load Account Styles",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "XUWQBAwquz1V7ZmE",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "https://docs.google.com/spreadsheets/d/1NaoFrX5bPk1DGPJfu32PCSBHLHSsnu32Jru36mnsMTQ/edit?gid=275430145#gid=275430145",
+          "mode": "url"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 275430145,
+          "mode": "list",
+          "cachedResultName": "Stoplist",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1NaoFrX5bPk1DGPJfu32PCSBHLHSsnu32Jru36mnsMTQ/edit#gid=275430145"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        -1408,
+        2192
+      ],
+      "id": "57503632-437c-48b4-a0eb-9a1ddde1d4ef",
+      "name": "Load Blocked Words",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "XUWQBAwquz1V7ZmE",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "https://docs.google.com/spreadsheets/d/1NaoFrX5bPk1DGPJfu32PCSBHLHSsnu32Jru36mnsMTQ/edit?gid=1257081887#gid=1257081887",
+          "mode": "url"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 1257081887,
+          "mode": "list",
+          "cachedResultName": "Replies Log",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1NaoFrX5bPk1DGPJfu32PCSBHLHSsnu32Jru36mnsMTQ/edit#gid=1257081887"
+        },
+        "options": {
+          "dataLocationOnSheet": {
+            "values": {
+              "rangeDefinition": "specifyRangeA1",
+              "range": "A1:Q200"
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        -1408,
+        2384
+      ],
+      "id": "a41394af-d748-4c43-a692-912da095c611",
+      "name": "Load Recent Replies",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "XUWQBAwquz1V7ZmE",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "https://api.twitterapi.io/twitter/tweet/advanced_search",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "none",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "query",
+              "value": "={{ $json.searchQuery }}"
+            },
+            {
+              "name": "queryType",
+              "value": "Latest"
+            },
+            {
+              "name": "cursor",
+              "value": "={{ $json.next_cursor || '' }}"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-api-key",
+              "value": "c80e77c038fc4c1ca0221fe8080a7514"
+            },
+            {
+              "name": "Accept",
+              "value": "application/json"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -288,
+        2000
+      ],
+      "id": "5c3f44be-14b8-4069-8264-441c5c405450",
+      "name": "Search Tweets API",
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "jsCode": "/**\n * Build GPT Prompt from tables (no static prompts).\n * expects in $json:\n *  - categories []  (sheet \"Description\"/Tweet copywrite&pars) fields: category|Category, base_prompt|basePrompt, \"Key Topics\"\n *  - styles []      (sheet \"Accs styles\") fields: \"Style Name\", \"Style Prompt EN\"\n *  - account { group, style }  OR accountGroup/accountStyle\n *  - selectedTweet { text, lang }\n */\n\nconst ctx = $json || {};\n\nconst categories = Array.isArray(ctx.categories) ? ctx.categories : [];\nconst styles     = Array.isArray(ctx.styles)     ? ctx.styles     : [];\n\nconst groupName = (ctx.account?.group || ctx.accountGroup || 'General Crypto').toString();\nconst styleName = (ctx.account?.style || ctx.accountStyle || 'Insider').toString();\n\nconst findByName = (arr, getter, name) =>\n  arr.find(r => (getter(r) || '').toString().trim().toLowerCase() === name.toLowerCase());\n\nconst catNameGetter = r => r.category ?? r.Category;\nconst category = findByName(categories, catNameGetter, groupName)\n              || categories.find(r => /general/.test(String(catNameGetter(r) || '').toLowerCase()));\n\nconst basePrompt = category?.base_prompt ?? category?.basePrompt ?? '';\nconst keyTopics  = category?.['Key Topics'] ?? category?.key_topics ?? '';\n\nconst styleRow   = findByName(styles, r => r['Style Name'] ?? r.style ?? r.name, styleName);\nconst stylePrompt= styleRow?.['Style Prompt EN'] ?? styleRow?.prompt_en ?? styleRow?.prompt ?? '';\n\nconst tw = ctx.selectedTweet || {};\nconst tweetText = (tw.text || '').toString();\nconst lang = tw.lang && tw.lang !== 'zxx' ? tw.lang : 'en';\n\n// Сообщения (пока просто строки)\nconst systemMsg = [\n  stylePrompt && `Style:\\n${stylePrompt}`,\n  basePrompt  && `Domain Context:\\n${basePrompt}`,\n].filter(Boolean).join('\\n\\n') || 'You are a crypto-native assistant.';\n\nconst userMsg = [\n  keyTopics && `Keywords: ${keyTopics}`,\n  `Reply language: ${lang}`,\n  'Constraints: One reply (<=240 chars). No emojis, no hashtags, no links.',\n  'If the tweet lacks substance, ask a short, relevant question.',\n  `Tweet:\\n\"\"\"${tweetText}\"\"\"`,\n].filter(Boolean).join('\\n\\n');\n\nreturn [{\n  json: {\n    ...ctx,\n    gpt: {\n      systemMsg,\n      userMsg,\n      lang,\n    },\n    _debugPrompt: {\n      groupName, styleName,\n      haveCategory: !!category,\n      haveStyle: !!styleRow,\n    },\n  },\n}];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        160,
+        2000
+      ],
+      "id": "1fd0fd7f-8e14-4d0c-bd60-60a9b982ba69",
+      "name": "Build GPT Prompt"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{ $json.needsRetry }}",
+              "value2": true
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        1184,
+        2000
+      ],
+      "id": "a79ddbe3-6abd-4996-a11e-1210fccd4569",
+      "name": "Needs Retry?"
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "https://docs.google.com/spreadsheets/d/1NaoFrX5bPk1DGPJfu32PCSBHLHSsnu32Jru36mnsMTQ/edit?gid=1257081887#gid=1257081887",
+          "mode": "url"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 1257081887,
+          "mode": "list",
+          "cachedResultName": "Replies Log",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1NaoFrX5bPk1DGPJfu32PCSBHLHSsnu32Jru36mnsMTQ/edit#gid=1257081887"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "workflow": "reply_worker_optimized",
+            "at": "={{ new Date().toISOString() }}",
+            "account_id": "={{ $json.accountId }}",
+            "parent_tweet_id": "={{ $json.selectedTweet.id }}",
+            "target_username": "={{ $json.selectedTweet.author }}",
+            "reply_text": "={{ $json.validatedReply }}",
+            "category": "={{ $json.category.name }}",
+            "style": "={{ $json.accountStyle }}",
+            "status_code": "={{ $json.statusCode || 200 }}",
+            "error": "={{ $json.error || '' }}"
+          }
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        2752,
+        2000
+      ],
+      "id": "dbc51c71-090c-4260-8b5f-3986464109d7",
+      "name": "Log Reply",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "XUWQBAwquz1V7ZmE",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Подтягиваем контекст мягко (без падений)\nconst fromPrepare = (() => { try { return $item(0, 'Prepare Context2').$json || {}; } catch { return {}; } })();\nconst fromSearch  = (() => { try { return $item(0, 'Search tweet API').$json || {}; } catch { return {}; } })();\nconst ctx = { ...fromPrepare, ...fromSearch, ...($json || {}) };\n\n// Достаём массив твитов из разных возможных форматов\nlet tweets = [];\nif (Array.isArray(ctx.tweets))                tweets = ctx.tweets;\nelse if (Array.isArray(ctx.data?.tweets))     tweets = ctx.data.tweets;\nelse if (Array.isArray($json?.tweets))        tweets = $json.tweets;\nelse if (Array.isArray($json?.data?.tweets))  tweets = $json.data.tweets;\n\n// Если твитов нет — вернуть \"пустой\" выбор (один объект!)\nif (!Array.isArray(tweets) || tweets.length === 0) {\n  return {\n    json: {\n      ...ctx,\n      tweets_raw_count: 0,\n      candidates_count: 0,\n      selectedTweet: null,\n      selectedTweetId: null,\n      source: 'filter_select_tweet',\n      note: 'no tweets in input'\n    }\n  };\n}\n\n// Параметры фильтра\nconst MAX_AGE_HOURS  = 48;\nconst MIN_ENGAGEMENT = 1;\nconst ALLOW_LANGS    = ['en', 'und', 'zxx'];\n\nconst now = Date.now();\nconst maxAgeMs = MAX_AGE_HOURS * 60 * 60 * 1000;\n\nconst safeInt = (v) => Number.isFinite(+v) ? +v : 0;\nconst toTime  = (v) => {\n  const t = Date.parse(v);\n  return Number.isFinite(t) ? t : 0;\n};\n\n// Фильтрация\nlet candidates = tweets.filter(t => {\n  const langOk   = !t.lang || ALLOW_LANGS.includes(String(t.lang).toLowerCase());\n  const timeOk   = toTime(t.createdAt) && (now - toTime(t.createdAt) <= maxAgeMs);\n  const notReply = !t.isReply; // если нужны реплаи — убери проверку\n  const engagement = safeInt(t.likeCount) + safeInt(t.retweetCount) + safeInt(t.replyCount) + safeInt(t.quoteCount);\n  const engOk   = engagement >= MIN_ENGAGEMENT;\n  return langOk && timeOk && notReply && engOk;\n});\n\n// Если после фильтра пусто — вернуть \"пустой\" выбор (один объект)\nif (candidates.length === 0) {\n  return {\n    json: {\n      ...ctx,\n      tweets_raw_count: tweets.length,\n      candidates_count: 0,\n      selectedTweet: null,\n      selectedTweetId: null,\n      source: 'filter_select_tweet',\n      note: 'no candidates after filters'\n    }\n  };\n}\n\n// Сортировка по engagement и случайный выбор из топ-5\ncandidates = candidates\n  .map(t => ({\n    ...t,\n    __eng: safeInt(t.likeCount) + safeInt(t.retweetCount) + safeInt(t.replyCount) + safeInt(t.quoteCount)\n  }))\n  .sort((a, b) => b.__eng - a.__eng);\n\nconst topN = candidates.slice(0, Math.min(5, candidates.length));\nconst pick = topN[Math.floor(Math.random() * topN.length)];\n\n// Аккуратный selectedTweet\nconst selectedTweet = pick ? {\n  id:             String(pick.id),\n  text:           pick.text || '',\n  url:            pick.url || pick.twitterUrl || null,\n  lang:           pick.lang || null,\n  createdAt:      pick.createdAt || null,\n  likeCount:      safeInt(pick.likeCount),\n  replyCount:     safeInt(pick.replyCount),\n  retweetCount:   safeInt(pick.retweetCount),\n  quoteCount:     safeInt(pick.quoteCount),\n  isReply:        !!pick.isReply,\n  inReplyToId:    pick.inReplyToId || null,\n  conversationId: pick.conversationId || null\n} : null;\n\n// ВОЗВРАЩАЕМ ОДИН ОБЪЕКТ (а не массив)\nreturn {\n  json: {\n    ...ctx,\n    tweets_raw_count: tweets.length,\n    candidates_count: candidates.length,\n    selectedTweet,\n    selectedTweetId: selectedTweet?.id || null,\n    source: 'filter_select_tweet'\n  }\n};\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -64,
+        2000
+      ],
+      "id": "e2af6768-d4be-4fb1-9ca5-0d403d506293",
+      "name": "Filter & Select Tweet1"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Validate Reply with retry logic\nconst data = $input.first().json;\n\n// Extract generated reply\nlet reply = '';\nif (data.text) reply = data.text;\nelse if (data.message?.content) reply = data.message.content;\nelse if (data.choices?.[0]?.message?.content) reply = data.choices[0].message.content;\n\n// Clean reply\nreply = reply.trim().replace(/^[\"']|[\"']$/g, '').trim();\n\nconsole.log(`Validating reply: ${reply.length} chars`);\n\n// Validation checks\nconst validations = [];\n\n// 1. Length check\nif (reply.length > 280) {\n  reply = reply.substring(0, 277) + '...';\n  validations.push('truncated');\n}\n\nif (reply.length < 10) {\n  validations.push('too_short');\n}\n\n// 2. Stop words check\nconst replyLower = reply.toLowerCase();\nconst foundStopWord = data.stopWords?.find(word => \n  replyLower.includes(word.toLowerCase())\n);\n\nif (foundStopWord) {\n  validations.push(`blocked_word: ${foundStopWord}`);\n}\n\n// 3. Spam patterns\nconst spamPatterns = [\n  /follow\\s*(me|us|back)/i,\n  /DM\\s*(me|us|open)/i,\n  /check\\s*out\\s*my/i,\n  /t\\.me\\//i,\n  /discord\\.gg/i\n];\n\nif (spamPatterns.some(pattern => pattern.test(reply))) {\n  validations.push('spam_pattern');\n}\n\n// Determine if valid\nconst isValid = validations.length === 0 || \n  (validations.length === 1 && validations[0] === 'truncated');\n\n// Increment retry counter\nconst retryCount = (data.retryCount || 0) + 1;\n\nif (!isValid && retryCount <= 3) {\n  console.log(`Reply invalid: ${validations.join(', ')}. Retry ${retryCount}/3`);\n  return [{\n    json: {\n      ...data,\n      needsRetry: true,\n      retryCount: retryCount,\n      validationErrors: validations\n    }\n  }];\n}\n\nif (!isValid) {\n  throw new Error(`Reply validation failed after 3 attempts: ${validations.join(', ')}`);\n}\n\nconsole.log('Reply validated successfully');\n\nreturn [{\n  json: {\n    ...data,\n    validatedReply: reply,\n    replyLength: reply.length,\n    validations: validations,\n    needsRetry: false\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        960,
+        1936
+      ],
+      "id": "5051922f-c6ea-4704-b0b6-ee20936c8d61",
+      "name": "Validate Reply1"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Collect Final Results\nconst data = $json;\n\nconst result = {\n  account_id: data.accountId,\n  replies_made: 1,\n  status: 'success',\n  reply: {\n    tweet_id: data.selectedTweet.id,\n    tweet_author: data.selectedTweet.author,\n    reply_text: data.validatedReply,\n    category: data.category.name,\n    style: data.accountStyle\n  },\n  stats: {\n    tweets_found: data.tweetsFound,\n    tweets_filtered: data.tweetsFiltered,\n    reply_length: data.replyLength\n  },\n  completed_at: new Date().toISOString()\n};\n\nconsole.log('Reply completed successfully');\nconsole.log(`Account: ${result.account_id}`);\nconsole.log(`Replied to: @${result.reply.tweet_author}`);\nconsole.log(`Category: ${result.reply.category}`);\n\nreturn [{ json: result }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2976,
+        2000
+      ],
+      "id": "8704fd2b-5498-4882-8715-4b7368022fa1",
+      "name": "Collect Results1"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "8aef5c02-df02-426d-b124-73a67488f905",
+              "leftValue": "={{ $item(0, 'Validate Input').$json.skip }}",
+              "rightValue": false,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        -1632,
+        2000
+      ],
+      "id": "d65bf390-20c0-4b6a-8da7-f615648690d1",
+      "name": "Should Process?"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Prepare Context2\nconst ctx = $json;\nconst account = ctx.account || {};\nif (!account.group) throw new Error('Account group is not defined');\n\nconst cats = Array.isArray(ctx.categories) ? ctx.categories : [];\nif (!cats.length) throw new Error('Categories are missing');\n\n// мягкий матч категории\nconst norm = s => (s || '').toString().trim().toLowerCase();\nconst categoryRow = cats.find(c => norm(c.category) === norm(account.group)) || cats[0];\nif (!categoryRow) throw new Error(`Category \"${account.group}\" not found`);\n\nconst styles = Array.isArray(ctx.styles) ? ctx.styles : [];\nconst styleRow = styles.find(s => norm(s['Style Name']) === norm(account.style));\n\nconst topicsRaw = categoryRow['Key Topics'] || '';\nconst terms = topicsRaw.split(',').map(s => s.trim()).filter(Boolean);\nconst token = t => (t.includes(' ') && !t.startsWith('#') ? `\"${t}\"` : t);\nconst searchQuery = `${terms.map(token).join(' OR ')} -filter:replies lang:en`;\n\nconst systemPrompt = categoryRow.base_prompt || '';\nconst stylePrompt = styleRow?.['Style Prompt EN']\n  || 'Write clearly and concisely for a crypto-native audience.';\n\nreturn [{\n  json: {\n    ...ctx,\n    category: categoryRow.category,\n    categoryRow,\n    styleRow,\n    searchQuery,\n    gpt: { systemPrompt, stylePrompt }\n  }\n}];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -736,
+        2000
+      ],
+      "id": "95e718a8-3169-42ad-b177-cb6146d41b09",
+      "name": "Prepare Context2"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Берём то, что прилетело в этот узел (это может быть\n// как результат Prepare Context2, так и сырая строка из таблицы)\nconst row = $json || {};\nconst fromValidate = $item(0,'Validate Input')?.$json || {};\n\n// 1) Если уже есть searchQuery — просто пробрасываем дальше\nlet searchQuery = row.searchQuery;\n\n// 2) Иначе пытаемся построить из Key Topics\nif (!searchQuery) {\n  const keyTopics = row['Key Topics'] || row.keywords || '';\n  const tokens = String(keyTopics)\n    .split(',')\n    .map(s => s.trim())\n    .filter(Boolean);\n\n  if (tokens.length) {\n    // Оборачиваем multiword/хэштеги в кавычки только при пробелах\n    const or = tokens\n      .map(s => (/\\s/.test(s) ? `\"${s}\"` : s))\n      .join(' OR ');\n\n    const lang = fromValidate.lang || 'en';\n    searchQuery = `${or} -filter:replies lang:${lang}`;\n  }\n}\n\n// 3) Валидация: если так и не получили запрос — падаем с понятной ошибкой\nif (!searchQuery) {\n  throw new Error('No searchQuery: connect HTTP to Prepare Context2 or provide \"Key Topics\" in the category row.');\n}\n\n// 4) Пробрасываем apiKey (берём из Validate Input, если есть)\nconst apiKey = row.apiKey || fromValidate.apiKey;\n\nreturn {\n  json: {\n    ...row,\n    apiKey,\n    searchQuery\n  }\n};\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -512,
+        2000
+      ],
+      "id": "9d7dc7d7-c198-4f27-91c9-b77ca956beaa",
+      "name": "Ensure searchQuery"
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "value": "gpt-5",
+          "mode": "list",
+          "cachedResultName": "GPT-5"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "={{$json.openai.messages[0].content}}",
+              "role": "system"
+            },
+            {
+              "content": "={{$json.openai.messages[1].content}}"
+            }
+          ]
+        },
+        "simplify": false,
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 1.8,
+      "position": [
+        608,
+        1936
+      ],
+      "id": "f74a6015-35f0-4a24-b4a7-85bd554fa1b2",
+      "name": "Message a model",
+      "credentials": {
+        "openAiApi": {
+          "id": "joTD4FWdshB66BXF",
+          "name": "OpenAi account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "/**\n * Prepare OpenAI payload for GPT-5\n * input: $json.gpt.systemMsg / $json.gpt.userMsg\n * output: $json.openai.messages[0..1]\n */\n\nconst ctx = $json || {};\nconst sys = ctx.gpt?.systemMsg || 'You are a crypto-native assistant.';\nconst usr = ctx.gpt?.userMsg   || 'Reply shortly.';\n\nconst openai = {\n  model: 'gpt-5',                    // саму модель выбираешь в ноде OpenAI, тут дублируем на будущее\n  reasoning: { effort: 'medium' },   // вместо temperature/maxTokens\n  messages: [\n    { role: 'system', content: sys },\n    { role: 'user',   content: usr },\n  ],\n};\n\nreturn [{\n  json: {\n    // компактный контекст для следующей ноды\n    selectedTweet: ctx.selectedTweet,\n    account_style: ctx.account_style || ctx.account?.style,\n    account_id: ctx.account_id || ctx.account?.id,\n    openai,\n  },\n}];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        384,
+        1936
+      ],
+      "id": "7a0b1160-c289-4d1a-a0f1-45bb4f8871b2",
+      "name": "Prepare OpenAI"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Prepare/Check cookie (robust)\n\n// helpers\nconst get = (obj, ...keys) => {\n  for (const k of keys) {\n    const v = k.split('.').reduce((o, key) => (o || {})[key], obj || {});\n    if (v !== undefined && v !== null && String(v).trim() !== '') return String(v);\n  }\n  return '';\n};\nconst parseJSON = (v) => (typeof v === 'string'\n  ? (()=>{ try { return JSON.parse(v); } catch { return {}; } })()\n  : (v || {}));\n\n// sources\nconst input  = $json || {};\nconst acc    = parseJSON(input.account_data);\nconst config = parseJSON(input.config);\n\n// ГЛАВНОЕ: мягко подтягиваем строку из Google Sheets (Load Account Credentials)\n// (даже если эта нода стоит раньше по канве — $item() это поддерживает)\nconst fromSheets = (() => {\n  try { return $item(0, 'Load Account Credentials').$json || {}; }\n  catch { return {}; }\n})();\n\n// normalized account object\nconst account = {\n  id:       get(input, 'account_id') || get(acc, 'account_id') || get(fromSheets, 'account_id'),\n  style:    get(acc, 'style') || get(fromSheets, 'style') || 'Insider',\n\n  // ЛОГИН-ДАННЫЕ: теперь в приоритете шит, затем account_data\n  user_name: get(fromSheets, 'user_name', 'username', 'login', 'handle', 'twitter_username', 'x_username', 'user') ||\n             get(acc,       'user_name', 'username', 'login', 'handle', 'twitter_username', 'x_username', 'user'),\n  email:     get(fromSheets, 'email', 'mail') || get(acc, 'email', 'mail'),\n  password:  get(fromSheets, 'password', 'pass') || get(acc, 'password', 'pass'),\n  totp:      get(fromSheets, 'totp_secret', 'totp', 'twofa', 'two_fa', '2fa') ||\n             get(acc,       'totp_secret', 'totp', 'twofa', 'two_fa', '2fa'),\n\n  // cookie если уже есть (в шите приоритетнее)\n  cookie:    get(fromSheets, 'login_cookie', 'cookie', 'session_cookie', 'x_cookie') ||\n             get(acc,       'login_cookie', 'cookie', 'session_cookie', 'x_cookie'),\n\n  // proxy (опционально, тоже берём из шита если есть)\n  proxy_host:     get(fromSheets, 'proxy_host')     || get(acc, 'proxy_host'),\n  proxy_port:     get(fromSheets, 'proxy_port')     || get(acc, 'proxy_port'),\n  proxy_username: get(fromSheets, 'proxy_username') || get(acc, 'proxy_username'),\n  proxy_password: get(fromSheets, 'proxy_password') || get(acc, 'proxy_password'),\n  proxy_protocol: get(fromSheets, 'proxy_protocol') || get(acc, 'proxy_protocol') || 'http',\n};\n\n// proxy object только если задан host\nconst proxy = account.proxy_host ? {\n  host: account.proxy_host,\n  port: Number(account.proxy_port) || undefined,\n  username: account.proxy_username || undefined,\n  password: account.proxy_password || undefined,\n  protocol: account.proxy_protocol || 'http',\n} : undefined;\n\n// если cookie уже есть — логин не нужен\nconst cookie_to_use = account.cookie || null;\nconst needLogin = !cookie_to_use;\n\n// payload для логина (оставляем пустые поля как undefined, чтобы не слали пустые строки)\nconst loginPayload = {\n  user_name: account.user_name || undefined, // API принимает user_name ИЛИ email\n  email:     account.email     || undefined,\n  password:  account.password  || undefined,\n  totp_secret: account.totp    || undefined,\n  proxy,\n};\n\n// недостающие поля (для IF)\nconst missingCreds = [];\nif (!(loginPayload.user_name || loginPayload.email)) missingCreds.push('user_name/email');\nif (!loginPayload.password) missingCreds.push('password');\n\nreturn {\n  json: {\n    ...input,\n    account,\n    cookie_to_use,\n    needLogin,\n    loginPayload,\n    missingCreds,\n  }\n};\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1632,
+        2000
+      ],
+      "id": "2f3da7fd-030f-4c0d-bfdd-7d09adb371cc",
+      "name": "Prepare/Check cookie"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.twitterapi.io/twitter/user_login_v2",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-API-Key",
+              "value": "c80e77c038fc4c1ca0221fe8080a7514"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "Accept",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ {\n  user_name: $json.loginPayload.user_name || undefined,\n  email:     $json.loginPayload.email     || undefined,\n  password:  $json.loginPayload.password,         // пароль обязателен\n  totp_secret: $json.loginPayload.totp_secret || undefined,\n  proxy: $json.loginPayload.proxy || undefined\n} }}\n",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2080,
+        1936
+      ],
+      "id": "8281f076-cf5a-4bfd-ab7e-3913caec78c3",
+      "name": "HTTP Request"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "3193024a-75fb-4d32-9d4e-9fa7c8ad73c6",
+              "leftValue": "={{$json.account.login_cookie}}",
+              "rightValue": "",
+              "operator": {
+                "type": "object",
+                "operation": "empty",
+                "singleValue": true
+              }
+            },
+            {
+              "id": "c53084a5-385e-4d9f-b723-1d1b45a42aea",
+              "leftValue": "={{$json.account.user_name}}",
+              "rightValue": "",
+              "operator": {
+                "type": "object",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            },
+            {
+              "id": "2ba11552-3a38-4679-ba02-7d35260347f4",
+              "leftValue": "={{$json.account.password}}",
+              "rightValue": "",
+              "operator": {
+                "type": "object",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            },
+            {
+              "id": "7407a17d-2f78-4fb1-b5cf-9c9297fdab0d",
+              "leftValue": "={{$json.account.totp}}",
+              "rightValue": "",
+              "operator": {
+                "type": "object",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1856,
+        2000
+      ],
+      "id": "3e0017d6-0e26-4c13-bcfc-15a8d8392301",
+      "name": "IF: Need login AND creds present?"
+    },
+    {
+      "parameters": {
+        "jsCode": "// ответ логина\nconst resp = $json;\n\n// достаём cookie из разных возможных мест\nconst cookie = resp.body?.cookie\n  || resp.body?.data?.cookie\n  || resp.data?.cookie\n  || resp.cookie;\n\nif (!cookie) {\n  throw new Error('Login response has no cookie');\n}\n\n// подтянем прошлый контекст (из Prepare / Check cookie)\nconst base = (() => { try { return $item(0, 'Prepare/Check cookie').$json || {}; } catch { return {}; } })();\n\nreturn {\n  json: {\n    ...base,\n    cookie_to_use: cookie,\n    needLogin: false\n  }\n};\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2304,
+        1936
+      ],
+      "id": "d1169e4e-25d6-4b1e-8876-4d6f616916ba",
+      "name": "Apply cookie"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.twitterapi.io/twitter/create_tweet_v2",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "none",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-api-key",
+              "value": "c80e77c038fc4c1ca0221fe8080a7514"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "body": "={{ JSON.stringify({\n  tweet: $json.validatedReply,\n  reply_to: $json.selectedTweet?.id,\n  cookie: $json.account.login_cookie || undefined,\n  proxy: $json.account.proxy_host ? {\n    host: $json.account.proxy_host,\n    port: $json.account.proxy_port,\n    username: $json.account.proxy_username,\n    password: $json.account.proxy_password,\n    protocol: $json.account.proxy_protocol || 'http'\n  } : undefined\n}) }}\n",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          },
+          "timeout": 15000
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2528,
+        2000
+      ],
+      "id": "b97fb7af-7802-4f99-8cf5-7b21e202cbfb",
+      "name": "Post Reply",
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "https://docs.google.com/spreadsheets/d/1o9PEwdLcGLgaChMR7W2xvFvRvJZEMPTd4jnnS5N5J7I/edit?gid=0#gid=0",
+          "mode": "url"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Accounts",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1o9PEwdLcGLgaChMR7W2xvFvRvJZEMPTd4jnnS5N5J7I/edit#gid=0"
+        },
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "account_id",
+              "lookupValue": "={{ $json.account_id || $json.accountId }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        -1408,
+        1616
+      ],
+      "id": "be4bec40-e083-41af-9b27-9edebc384e28",
+      "name": "Load Account Credentials",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "XUWQBAwquz1V7ZmE",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        1408,
+        2000
+      ],
+      "id": "0ce593f9-7596-487a-bf2c-7fed96ff083f",
+      "name": "Merge1"
+    },
+    {
+      "parameters": {
+        "jsCode": "/**\n * Combine Data — собираем всё в ОДИН item.\n * Run once for all items.\n * Безопасно читает данные, даже если часть нод пустые/переименованы.\n */\n\n// helpers\nconst safeItems = (name) => { try { return ($items(name) || []).map(i => i.json); } catch { return []; } };\nconst safeItem  = (name) => { try { return $items(name)[0]?.json || {}; } catch { return {}; } };\nconst pick = (obj, ...keys) => {\n  for (const k of keys) {\n    const v = k.split('.').reduce((o, key) => (o || {})[key], obj || {});\n    if (v !== undefined && v !== null && String(v).trim() !== '') return String(v);\n  }\n  return '';\n};\n\n// кандидаты имён (добавьте сюда ваши фактические заголовки нод, если отличаются)\nconst BASE_NODE_CANDIDATES       = ['Validate Input', 'Validate & Normalize Input', 'Validate'];\nconst ACC_NODE_CANDIDATES        = ['Load Account Credentials', 'Get Account Row', 'Get Account'];\nconst CATEGORIES_NODE_CANDIDATES = ['Load Categories & Prompts', 'Get Categories', 'Get category descriptions', 'Get Category Descriptions'];\nconst STYLES_NODE_CANDIDATES     = ['Load Account Styles', 'Get Account Styles', 'Get accounts styles', 'Get Accs styles'];\nconst STOPLIST_NODE_CANDIDATES   = ['Load Blocked Words', 'Get Blocklist', 'Get Stoplist', 'Get Stop List'];\nconst RECENT_NODE_CANDIDATES     = ['Load Recent Replies', 'Get Recent Replies', 'Get Replies Log', 'Get recent replies'];\n\n// берём первые совпавшие\nconst firstExistingItem = (names) => {\n  for (const n of names) { const it = safeItem(n); if (Object.keys(it).length) return it; }\n  return {};\n};\nconst allExistingItems = (names) => {\n  for (const n of names) { const arr = safeItems(n); if (arr.length) return arr; }\n  return [];\n};\n\nconst base       = firstExistingItem(BASE_NODE_CANDIDATES);\nconst accRow     = firstExistingItem(ACC_NODE_CANDIDATES);\nconst categories = allExistingItems(CATEGORIES_NODE_CANDIDATES);\nconst styles     = allExistingItems(STYLES_NODE_CANDIDATES);\nconst stopRows   = allExistingItems(STOPLIST_NODE_CANDIDATES);\nconst recentRows = allExistingItems(RECENT_NODE_CANDIDATES);\n\n// нормализация\nconst stopWords = stopRows.flatMap(r =>\n  (r.blocked_words || r.stop_word || r.word || '')\n    .split(',')\n    .map(s => s.trim())\n    .filter(Boolean)\n);\n\nconst recentReplyIds = recentRows\n  .map(r => r.tweet_id || r.id || r.reply_to_tweet_id)\n  .filter(Boolean);\n\n// аккаунт\nconst account = {\n  id:        pick(base, 'accountId', 'account_id') || pick(accRow, 'account_id'),\n  group:     pick(base, 'accountGroup', 'Account_group') || pick(accRow, 'Account_group') || 'General Crypto',\n  style:     pick(base, 'accountStyle', 'style') || pick(accRow, 'style') || 'Insider',\n  apiKey:    pick(base, 'apiKey', 'twitterapi_key') || pick(accRow, 'twitterapi_key'),\n\n  user_name: pick(accRow, 'user_name', 'username', 'login', 'twitter_username', 'x_username'),\n  email:     pick(accRow, 'email'),\n  password:  pick(accRow, 'password', 'pass'),\n  totp:      pick(accRow, 'totp_secret', 'totp', 'twofa'),\n  login_cookie: pick(accRow, 'login_cookie', 'cookie'),\n\n  proxy_host:     pick(accRow, 'proxy_host'),\n  proxy_port:     pick(accRow, 'proxy_port'),\n  proxy_username: pick(accRow, 'proxy_username'),\n  proxy_password: pick(accRow, 'proxy_password'),\n  proxy_protocol: pick(accRow, 'proxy_protocol') || 'http',\n};\n\nreturn [{\n  json: {\n    ...base,\n    account,\n    categories,\n    styles,\n    stopWords,\n    recentReplyIds,\n    _debug: {\n      baseNodeFound: !!Object.keys(base).length,\n      accNodeFound: !!Object.keys(accRow).length,\n      categoriesCount: categories.length,\n      stylesCount: styles.length,\n      stopWordsCount: stopWords.length,\n      recentReplyIdsCount: recentReplyIds.length,\n    }\n  }\n}];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -960,
+        2000
+      ],
+      "id": "dca49e33-1545-4238-831c-6882c73171ff",
+      "name": "Combine Data"
+    },
+    {
+      "parameters": {
+        "numberInputs": 5
+      },
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        -1184,
+        1952
+      ],
+      "id": "af052e5c-6466-4c41-bfbb-cae78fa955b1",
+      "name": "Merge"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "When Executed by Another Workflow": {
+      "main": [
+        [
+          {
+            "node": "Validate Input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Input": {
+      "main": [
+        [
+          {
+            "node": "Should Process?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load Categories & Prompts": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Load Account Styles": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 2
+          }
+        ]
+      ]
+    },
+    "Load Blocked Words": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 3
+          }
+        ]
+      ]
+    },
+    "Load Recent Replies": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 4
+          }
+        ]
+      ]
+    },
+    "Search Tweets API": {
+      "main": [
+        [
+          {
+            "node": "Filter & Select Tweet1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build GPT Prompt": {
+      "main": [
+        [
+          {
+            "node": "Prepare OpenAI",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Needs Retry?": {
+      "main": [
+        [
+          {
+            "node": "Build GPT Prompt",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Merge1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log Reply": {
+      "main": [
+        [
+          {
+            "node": "Collect Results1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter & Select Tweet1": {
+      "main": [
+        [
+          {
+            "node": "Build GPT Prompt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Reply1": {
+      "main": [
+        [
+          {
+            "node": "Needs Retry?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Should Process?": {
+      "main": [
+        [
+          {
+            "node": "Load Categories & Prompts",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Load Account Styles",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Load Blocked Words",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Load Recent Replies",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Load Account Credentials",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Context2": {
+      "main": [
+        [
+          {
+            "node": "Ensure searchQuery",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ensure searchQuery": {
+      "main": [
+        [
+          {
+            "node": "Search Tweets API",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare OpenAI": {
+      "main": [
+        [
+          {
+            "node": "Message a model",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Message a model": {
+      "main": [
+        [
+          {
+            "node": "Validate Reply1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare/Check cookie": {
+      "main": [
+        [
+          {
+            "node": "IF: Need login AND creds present?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request": {
+      "main": [
+        [
+          {
+            "node": "Apply cookie",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF: Need login AND creds present?": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Post Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Apply cookie": {
+      "main": [
+        [
+          {
+            "node": "Post Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Post Reply": {
+      "main": [
+        [
+          {
+            "node": "Log Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load Account Credentials": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge1": {
+      "main": [
+        [
+          {
+            "node": "Prepare/Check cookie",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Combine Data": {
+      "main": [
+        [
+          {
+            "node": "Prepare Context2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge": {
+      "main": [
+        [
+          {
+            "node": "Combine Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "cd110a6f-8490-48da-93a5-b89503647179",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "99d37e8439a918ee43232acfb911dabaa30ae38a4acd99fb38446b35ebc19b4d"
+  },
+  "id": "p8Ld0ajaOnsqwjym",
+  "tags": []
+}
